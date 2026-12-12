@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Descargas y guía — Transbank</title>
+<style>
+  :root { --fg:#1c1c1c; --muted:#5b5b5b; --line:#d8d8d8; --accent:#0b6b3a; --soft:#eef3ef; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--fg); background:#f4f5f2; line-height:1.45; }
+  main { max-width:760px; margin:0 auto; padding:20px 16px 40px; }
+  header { background:var(--accent); color:#fff; padding:22px 16px; }
+  header h1 { margin:0 auto; max-width:760px; font-size:1.45rem; }
+  h2 { margin-top:28px; font-size:1.15rem; border-bottom:2px solid var(--line); padding-bottom:6px; }
+  p, li { font-size:1rem; }
+  .nota { background:#fff8e6; border:1px solid #e6c76a; padding:12px 14px; border-radius:10px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:16px; margin:14px 0; }
+  .logo-preview { background:#fff; border:1px solid var(--line); border-radius:8px; padding:12px; display:inline-block; }
+  .btn { display:inline-block; background:var(--accent); color:#fff; text-decoration:none; padding:12px 16px; border-radius:10px; font-weight:700; margin-top:10px; }
+  .btn.secondary { background:#fff; color:var(--accent); border:1px solid var(--accent); }
+  code { background:#eef0f0; padding:2px 5px; border-radius:4px; font-size:.92em; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; }
+  th, td { text-align:left; vertical-align:top; border:1px solid var(--line); padding:9px 10px; font-size:.95rem; }
+  th { background:var(--soft); }
+  ol, ul { margin:8px 0 8px 22px; padding:0; }
+  li { margin:6px 0; }
+  .muted { color:var(--muted); font-size:.92rem; }
+  footer { margin-top:32px; color:var(--muted); font-size:.9rem; }
+  @media (max-width:520px) { h1 { font-size:1.25rem; } table, th, td { font-size:.9rem; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Descargas y guía — Transbank</h1>
+</header>
+<main>
+  <p class="nota"><strong>Esta página es para vos.</strong> No la reenvíes a Celso.</p>
+
+  <div class="card">
+    <h2 style="margin-top:0;border:0;padding:0;">1. Logo para el formulario</h2>
+    <p>El formulario pide un logo de <strong>130x59 px</strong> (PNG o GIF). Este ya está en ese tamaño.</p>
+    <div class="logo-preview">
+      <img src="webpay-logo-130x59.png" width="130" height="59" alt="Logo de la tienda">
+    </div>
+    <p><a class="btn" href="webpay-logo-130x59.png" download>Descargar logo 130x59.png</a></p>
+    <p class="muted">Si el formulario acepta otro tamaño, también sirve; este está en el exacto para no ajustar nada.</p>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0;border:0;padding:0;">2. Guía para completar el formulario</h2>
+    <ol>
+      <li><strong>Paso 1 — Configuración del comercio.</strong>
+        <ul>
+          <li>Subí el logo de arriba.</li>
+          <li>“Tu integración ¿está dentro de una aplicación nativa para teléfonos móviles?”: <strong>No, es sólo web</strong>.</li>
+          <li>“URL de tu sitio de producción”: <code>https://el-menu.onrender.com</code> (sin barra final).</li>
+          <li>“¿Tu sitio tiene usuario y/o contraseña para acceder?”: <strong>No</strong>. No pongas contraseñas del panel ni de administración.</li>
+          <li>Si aparece el producto: <strong>Webpay Plus</strong>.</li>
+        </ul>
+      </li>
+      <li><strong>Paso 2 — Datos personales del responsable:</strong> nombre y apellido, RUT personal, correo y teléfono. No uses el RUT de empresa ni el RUT de otra persona.</li>
+      <li><strong>Paso 3 — Información del desarrollo:</strong> tipo <strong>SDK</strong>, lenguaje <strong>Python</strong>, SDK <code>transbank-sdk 6.1.0</code>.</li>
+      <li><strong>Paso 4 — Pruebas:</strong> la tienda debe estar pública, con HTTPS y sin mantenimiento; la ruta <code>/webpay/return</code> tiene que responder.</li>
+    </ol>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0;border:0;padding:0;">3. Valores para revisar</h2>
+    <table>
+      <tr><th>Código de comercio</th><td>597053117869</td></tr>
+      <tr><th>RUT de empresa</th><td>77.190.604-4 (contrastar con el documento oficial)</td></tr>
+      <tr><th>URL del sitio</th><td>https://el-menu.onrender.com (sin barra final)</td></tr>
+      <tr><th>App nativa</th><td>No, es sólo web</td></tr>
+      <tr><th>Login</th><td>No</td></tr>
+      <tr><th>Desarrollo</th><td>SDK / Python / transbank-sdk 6.1.0</td></tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0;border:0;padding:0;">4. Después de enviar</h2>
+    <p>Transbank valida y libera la <strong>Tbk-Api-Key-Secret</strong>. No la pegues por chat ni por correo: guardala en Render o en un archivo 600. Primero se prueba en <strong>integration</strong> con tarjeta de prueba; la producción se activa después, con aprobación y conciliación.</p>
+    <p><a class="btn secondary" href="https://validador.transbankdevelopers.cl/" target="_blank" rel="noopener">Abrir el formulario de Transbank</a></p>
+  </div>
+
+  <p class="muted">Si algo no carga, probá otra browser o ventana privada. Este link es de la guía; no contiene claves ni datos personales.</p>
+</main>
+<footer>El Menú · guía para el formulario Webpay de Transbank</footer>
+</body>
+</html>
