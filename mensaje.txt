@@ -1,7 +1,9 @@
 Te armé una guía que te va diciendo qué tocar, paso a paso.
 
-Abrí GUIA-TIO-CHAT.html con Chrome. Te va preguntar qué querés configurar (AWS, Meta o los dos) y después te indica un paso cada vez. Cuando te pida un dato, lo escribís y das Enviar.
+Abrí este link: https://brunoluck413-dev.github.io/el-menu-handoff/
+
+Te va preguntar qué querés configurar (AWS, Meta o los dos) y después te indica un paso cada vez. Cuando te pida un dato, lo escribís y das Enviar.
 
 Al final te pide una clave de 24 caracteres: generá una o pegá una. Bajá handoff-el-menu.enc y mandame ese archivo.
 
-La clave no la mandes en el mismo chat; por teléfono. Si no abre, avisame.
+La clave no la mandes en el mismo chat; por teléfono. Si no carga, avisame.
