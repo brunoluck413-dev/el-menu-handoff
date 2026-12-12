@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guía conversacional El Menú</title>
+<style>
+  :root { --fg:#1c1c1c; --muted:#5b5b5b; --line:#d8d8d8; --accent:#0b6b3a; --bot:#eef3ef; --user:#0b6b3a; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--fg); background:#f4f5f2; height:100vh; display:flex; flex-direction:column; }
+  header { background:var(--accent); color:#fff; padding:12px 14px; display:flex; align-items:center; gap:10px; }
+  header h1 { font-size:1.1rem; margin:0; flex:1; }
+  header button { background:#fff; color:var(--accent); border:0; border-radius:8px; padding:8px 10px; font-size:.9rem; }
+  #chat { flex:1; overflow-y:auto; padding:14px; max-width:820px; margin:0 auto; width:100%; }
+  .bubble { padding:11px 13px; border-radius:12px; margin:8px 0; max-width:92%; white-space:pre-wrap; font-size:1rem; }
+  .bot { background:var(--bot); border:1px solid #cfdccf; align-self:flex-start; }
+  .user { background:var(--user); color:#fff; margin-left:auto; }
+  .policy { background:#fff; border:1px solid var(--line); border-radius:8px; padding:10px; font-size:.75rem; overflow-x:auto; white-space:pre; margin:8px 0 4px; }
+  #quick { display:flex; flex-wrap:wrap; gap:8px; padding:0 14px 8px; max-width:820px; margin:0 auto; width:100%; }
+  #quick button { background:#fff; color:var(--accent); border:1px solid var(--accent); border-radius:999px; padding:11px 14px; font-size:.95rem; font-weight:600; }
+  #composer { display:flex; gap:8px; padding:10px 14px 14px; max-width:820px; margin:0 auto; width:100%; }
+  #userInput { flex:1; padding:13px 14px; font-size:1rem; border:1px solid #b9b9b9; border-radius:10px; }
+  #sendBtn { padding:13px 16px; border-radius:10px; border:0; background:var(--accent); color:#fff; font-weight:700; font-size:1rem; display:none; }
+  #status { padding:0 14px 10px; max-width:820px; margin:0 auto; color:#8a4b00; font-size:.9rem; }
+  #out { display:none; width:100%; margin:10px 14px; padding:10px; font-family:ui-monospace,monospace; font-size:.72rem; height:140px; }
+  #download { display:none; margin:0 14px 14px; padding:12px 16px; background:var(--accent); color:#fff; border:0; border-radius:10px; font-size:1rem; font-weight:700; }
+  @media print { header, #quick, #composer, #status, #out, #download { display:none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Guía El Menú</h1>
+  <button id="speakBtn" type="button">🔊 Sonido</button>
+  <button id="resetBtn" type="button">Reiniciar</button>
+</header>
+<div id="chat"></div>
+<div id="quick"></div>
+<div id="status"></div>
+<div id="composer">
+  <input id="userInput" type="text" placeholder="Escribí tu respuesta" autocomplete="off">
+  <button id="sendBtn" type="button">Enviar</button>
+</div>
+<textarea id="out" readonly placeholder="Aquí aparece el archivo cifrado"></textarea>
+<button id="download" type="button">Descargar handoff-el-menu.enc</button>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const chat = $("chat"), quick = $("quick"), input = $("userInput"), send = $("sendBtn"), status = $("status");
+const state = {
+  s3: { bucket:"", region:"us-east-1", access_key_id:"", secret_access_key:"" },
+  meta: { phone_number_id:"", api_version:"", access_token:"", app_secret:"", template_name:"", verify_token:"" }
+};
+let speaking = false;
+
+const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
+const unb64 = (str) => Uint8Array.from(atob(str), c => c.charCodeAt(0));
+
+async function deriveKey(passphrase, salt, iterations) {
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(passphrase), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey(
+    { name:"PBKDF2", salt:salt, iterations:iterations || 200000, hash:"SHA-256" },
+    base, { name:"AES-GCM", length:256 }, false, ["encrypt","decrypt"]
+  );
+}
+async function handoffEncrypt(payload, passphrase) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await deriveKey(passphrase, salt, 200000);
+  const ct = await crypto.subtle.encrypt({ name:"AES-GCM", iv }, key, new TextEncoder().encode(JSON.stringify(payload)));
+  return JSON.stringify({ version:1, algorithm:"PBKDF2-SHA256-AES-256-GCM", iterations:200000,
+    salt:b64(salt), iv:b64(iv), ciphertext:b64(ct) });
+}
+window.__handoffEncrypt = handoffEncrypt;
+
+function scroll() { chat.scrollTop = chat.scrollHeight; }
+function clearControls() {
+  quick.innerHTML = "";
+  input.style.display = "none";
+  send.style.display = "none";
+  input.value = "";
+  input.type = "text";
+  send.textContent = "Enviar";
+  status.textContent = "";
+}
+function addBot(html, opts = {}) {
+  const d = document.createElement("div");
+  d.className = "bubble bot";
+  d.innerHTML = html;
+  chat.appendChild(d);
+  if (opts.sound && speaking) speak(html.replace(/<[^>]+>/g, " "));
+  scroll();
+  return d;
+}
+function addUser(text) {
+  const d = document.createElement("div");
+  d.className = "bubble user";
+  d.textContent = text;
+  chat.appendChild(d);
+  scroll();
+}
+function button(label, onClick, cls = "quickbtn") {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = label;
+  b.className = cls;
+  b.onclick = onClick;
+  quick.appendChild(b);
+  scroll();
+  return b;
+}
+function choose(options) {
+  return new Promise((resolve) => {
+    clearControls();
+    options.forEach((o) => button(o.label, () => { clearControls(); resolve(o.value); }));
+  });
+}
+function waitButton(label) {
+  return choose([{ label, value:"ok" }]).then(() => {});
+}
+function askText(placeholder, validate, opts = {}) {
+  return new Promise((resolve) => {
+    clearControls();
+    input.style.display = "block";
+    input.placeholder = placeholder;
+    input.value = opts.defaultValue || "";
+    input.type = opts.type || "text";
+    send.textContent = opts.sendLabel || "Enviar";
+    send.style.display = "inline-block";
+    send.onclick = () => {
+      const v = input.value.trim();
+      const err = validate ? validate(v) : "";
+      if (err) { status.textContent = err; return; }
+      clearControls();
+      resolve(v);
+    };
+  });
+}
+function speak(text) {
+  if (!("speechSynthesis" in window)) return;
+  try {
+    const u = new SpeechSynthesisUtterance(text.replace(/<[^>]+>/g, " "));
+    u.lang = "es-CL";
+    speechSynthesis.cancel();
+    speechSynthesis.speak(u);
+  } catch (e) {}
+}
+function policyJson(bucket) {
+  return {
+    Version: "2012-10-17",
+    Statement: [
+      { Effect:"Allow", Action:["s3:PutObject","s3:GetObject","s3:AbortMultipartUpload","s3:ListMultipartUploadParts"],
+        Resource:[`arn:aws:s3:::${bucket}/el-menu/produccion/*`, `arn:aws:s3:::${bucket}/el-menu/staging/*`] },
+      { Effect:"Allow", Action:["s3:ListBucket"], Resource:[`arn:aws:s3:::${bucket}`] }
+    ]
+  };
+}
+function randomKey() {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+  const bytes = new Uint8Array(24);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, b => alphabet[b % alphabet.length]).join("");
+}
+function collect() {
+  return {
+    s3: {
+      bucket: state.s3.bucket,
+      region: state.s3.region || "us-east-1",
+      access_key_id: state.s3.access_key_id,
+      secret_access_key: state.s3.secret_access_key,
+      prefix: "el-menu/produccion",
+      prefix_staging: "el-menu/staging"
+    },
+    meta: {
+      phone_number_id: state.meta.phone_number_id,
+      access_token: state.meta.access_token,
+      api_version: state.meta.api_version || "v23.0",
+      app_secret: state.meta.app_secret,
+      template_name: state.meta.template_name,
+      template_language: "es_CL",
+      verify_token: state.meta.verify_token
+    }
+  };
+}
+
+async function runAWS() {
+  addBot("Vamos con AWS S3, el respaldo. Tenés que entrar a la consola de AWS con la cuenta del negocio. Si no tenés cuenta, hay que crearla (pide datos y tarjeta).");
+  await waitButton("Ya estoy en AWS");
+  addBot("Primero creamos la cubeta. ¿Qué nombre querés usar? Sin espacios, con minúsculas, números, guiones o puntos. Un ejemplo es el-menu-backup-20261212.");
+  const bucket = await askText("Nombre de la cubeta", (v) => /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(v) ? "" : "Usá minúsculas, números, guiones o puntos. 3 a 63 caracteres.", { defaultValue:"el-menu-backup-20261212", sendLabel:"Usar nombre" });
+  state.s3.bucket = bucket;
+  addBot(`Ahora en S3: <b>Create bucket</b>. Nombre: <span class="mono">${bucket}</span>. Región: <b>us-east-1</b>. Marcá <b>Block all public access</b>. No marques “static website”. Después <b>Create bucket</b>.`);
+  await waitButton("Ya creé la cubeta");
+  addBot("Ahora IAM: buscá <b>IAM</b>, abrí <b>Users</b> y <b>Create user</b>. Nombre: <span class='mono'>el-menu-backup</span>. Desmarcá “Provide user access to the AWS Management Console”. Siguiente y crear.");
+  await waitButton("Ya cree el usuario");
+  addBot("No agregues políticas listas. Abrí <b>Create policy</b>, elegí <b>JSON</b>, pegá el texto de abajo cambiando el nombre de la cubeta si lo necesitás, y creá una política llamada <span class=\"mono\">el-menu-s3-backup</span>.");
+  addBot(`<div class="policy">${JSON.stringify(policyJson(bucket), null, 2)}</div>`);
+  await new Promise((resolve) => {
+    button("Copiar JSON", async () => {
+      try { await navigator.clipboard.writeText(JSON.stringify(policyJson(bucket), null, 2)); status.textContent = "JSON copiado."; }
+      catch (e) { status.textContent = "Seleccioná y copiá el texto de arriba."; }
+    });
+    button("Ya pegué la política", () => { clearControls(); resolve(); });
+  });
+  addBot("Volvé al usuario <span class=\"mono\">el-menu-backup</span>, <b>Add permissions</b> / <b>Attach policies</b>, marcá <span class=\"mono\">el-menu-s3-backup</span> y guardá.");
+  await waitButton("Ya adjunté la política");
+  addBot("Último paso de AWS: en el usuario, <b>Create access key</b>, elegí <b>Application running outside AWS</b>. Copiá el Access key ID y el Secret (el secreto se muestra una sola vez).");
+  state.s3.access_key_id = await askText("Access key ID", (v) => /^[A-Z0-9]{20}$/.test(v) ? "" : "Debe tener 20 caracteres mayúsculos/números (ejemplo: AKIA...).", { sendLabel:"Pegar ID" });
+  state.s3.secret_access_key = await askText("Secret access key", (v) => v.length >= 40 ? "" : "El secreto debería tener 40 caracteres.", { type:"password", sendLabel:"Pegar secreto" });
+  addBot("Listo, AWS quedó cargado. No cierres la ventana todavía: necesitamos esos datos para el archivo final.");
+  await waitButton("Continuar");
+}
+
+async function runMeta() {
+  addBot("Vamos con Meta WhatsApp para los avisos. Entrá en <b>business.facebook.com</b> con la cuenta de Facebook que controla el número +56 9 549 523 95. Si te pide código, te llega por SMS o llamada a ese número.");
+  await waitButton("Ya verifiqué el número");
+  addBot("Abri <b>WhatsApp Manager</b> (business.facebook.com/wa/manage/). Agregá o verificá el número. Después creá una app con el producto <b>WhatsApp</b> (Business Settings > Apps > Create app, tipo Business).");
+  await waitButton("Ya creé la app");
+  addBot("En la configuración de WhatsApp anotá el <b>Phone Number ID</b> (un número largo, no el teléfono).");
+  state.meta.phone_number_id = await askText("Phone Number ID", (v) => /^\d{10,20}$/.test(v) ? "" : "Debe ser un número de 10 a 20 dígitos.", { sendLabel:"Guardar ID" });
+  state.meta.api_version = await askText("Versión de API (ejemplo v23.0)", (v) => /^v\d+\.\d+$/.test(v) ? "" : "Formato v23.0.", { defaultValue:"v23.0", sendLabel:"Guardar versión" });
+  addBot("Anotá el <b>App Secret</b>: en la app, <b>Configuración</b> > <b>Básico</b> (App settings > Basic).");
+  state.meta.app_secret = await askText("App Secret", (v) => v.length >= 16 ? "" : "El App Secret debería tener más de 16 caracteres.", { type:"password", sendLabel:"Guardar App Secret" });
+  addBot("Creá un <b>usuario de sistema</b>: Business Settings > Usuarios > Usuarios de sistema > Add. Asignale la app y la cuenta de WhatsApp. Generá un token (empieza con EAA) y pegalo acá.");
+  state.meta.access_token = await askText("Token del usuario de sistema", (v) => v.length >= 50 ? "" : "El token debería empezar con EAA y tener muchos caracteres.", { type:"password", sendLabel:"Guardar token" });
+  addBot("Creá la plantilla: WhatsApp Manager > Plantillas > Create template. Nombre sugerido <span class=\"mono\">el_menu_pedido</span>, tipo <b>Utility</b>, idioma <b>Español (Chile)</b>. Cuerpo: Hola {{1}}, recibimos tu pedido {{2}}. Productos: {{3}}. Total pagado: {{4}}. Responde aquí para coordinar la entrega. Enviá a aprobación. Anotá el nombre exacto.");
+  state.meta.template_name = await askText("Nombre exacto de la plantilla", (v) => /^[A-Za-z0-9_]{1,100}$/.test(v) ? "" : "Letras, números y guion bajo, sin espacios.", { defaultValue:"el_menu_pedido", sendLabel:"Guardar plantilla" });
+  addBot("Último: webhook. En la app, <b>WhatsApp</b> > <b>Configuration</b> > <b>Webhook</b>. Callback URL: <span class=\"mono\">https://el-menu.onrender.com/webhooks/whatsapp</span>. Verify token: el que te pasa quien coordina. Suscribite el campo <b>messages</b> y guardá.");
+  state.meta.verify_token = await askText("Token de verificación del webhook", (v) => v.length >= 32 ? "" : "El token debería tener al menos 32 caracteres.", { sendLabel:"Guardar token" });
+  addBot("Listo, Meta quedó cargado.");
+  await waitButton("Continuar");
+}
+
+async function finish() {
+  const awsReady = !!(state.s3.access_key_id && state.s3.secret_access_key);
+  const metaReady = !!(state.meta.phone_number_id && state.meta.access_token && state.meta.template_name);
+  if (!awsReady && !metaReady) {
+    addBot("No completaste ningún bloque. Podés reiniciar y elegir uno.");
+    await waitButton("Reiniciar");
+    start();
+    return;
+  }
+  addBot(`Resumen: AWS ${awsReady ? "listo" : "no completado"}; Meta ${metaReady ? "listo" : "no completado"}.<br>Para entregarme los datos cifrados necesitás una clave de 24 caracteres. Puede generarla acá o pegar una tuya. Después me la pasás por otro canal; no la mandes con el archivo.`);
+  clearControls();
+  input.style.display = "block";
+  input.type = "text";
+  input.placeholder = "Clave de handoff (24 caracteres)";
+  send.textContent = "Cifrar y listo";
+  send.style.display = "inline-block";
+  button("Generar clave", () => { input.value = randomKey(); status.textContent = "Clave generada. Copiala por otro canal."; });
+  send.onclick = async () => {
+    const key = input.value.trim();
+    if (key.length < 12) { status.textContent = "La clave debe tener al menos 12 caracteres."; return; }
+    clearControls();
+    status.textContent = "Cifrando...";
+    try {
+      const enc = await handoffEncrypt(collect(), key);
+      const out = $("out");
+      out.value = enc;
+      out.style.display = "block";
+      const dl = $("download");
+      dl.style.display = "inline-block";
+      dl.dataset.enc = enc;
+      status.textContent = "Listo. Descargá el archivo y mandalo junto con la clave por un canal aparte.";
+    } catch (e) {
+      status.textContent = "No se pudo cifrar: " + e.message;
+    }
+  };
+}
+
+$("download").addEventListener("click", () => {
+  const enc = $("download").dataset.enc;
+  if (!enc) return;
+  const blob = new Blob([enc], { type:"application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "handoff-el-menu.enc";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+});
+
+$("speakBtn").addEventListener("click", () => {
+  speaking = !speaking;
+  $("speakBtn").textContent = speaking ? "🔇 Mute" : "🔊 Sonido";
+  if (speaking) speak("Sonido activado.");
+});
+$("resetBtn").addEventListener("click", () => { if (confirm("¿Empezar de nuevo?")) start(); });
+
+async function start() {
+  chat.innerHTML = "";
+  clearControls();
+  addBot("Hola. Te voy guiar paso a paso para configurar el respaldo y los avisos de WhatsApp. No necesito tu contraseña de Facebook ni tu contraseña de AWS: solo los datos de la app. ¿Qué querés configurar?");
+  const choice = await choose([
+    { label:"AWS S3", value:"aws" },
+    { label:"Meta WhatsApp", value:"meta" },
+    { label:"Ambos", value:"both" }
+  ]);
+  if (choice === "aws" || choice === "both") await runAWS();
+  if (choice === "meta" || choice === "both") await runMeta();
+  if (choice === "aws") {
+    const cont = await choose([
+      { label:"Sí, después Meta", value:"meta" },
+      { label:"No, terminar", value:"done" }
+    ]);
+    if (cont === "meta") await runMeta();
+  }
+  await finish();
+}
+
+start();
+</script>
+</body>
+</html>

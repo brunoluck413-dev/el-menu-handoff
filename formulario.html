@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Entregar datos de El Menú</title>
+<style>
+  :root { --fg:#1c1c1c; --muted:#5b5b5b; --line:#d8d8d8; --accent:#0b6b3a; --warn:#8a4b00; --bg:#fff; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--fg); background:var(--bg); line-height:1.45; }
+  header { background:var(--accent); color:#fff; padding:18px 16px; }
+  header h1 { margin:0 0 4px; font-size:1.35rem; }
+  header p { margin:0; font-size:.95rem; }
+  main { max-width: 820px; margin: 0 auto; padding: 16px; }
+  section { border:1px solid var(--line); border-radius:10px; padding:14px; margin:16px 0; }
+  h2 { margin:0 0 8px; font-size:1.15rem; }
+  h3 { margin:16px 0 6px; font-size:1rem; }
+  .lead, .small { color:var(--muted); font-size:.92rem; }
+  .warn { background:#fff4e6; border:1px solid #f0c36d; color:var(--warn); padding:10px 12px; border-radius:8px; margin:10px 0; font-size:.92rem; }
+  .ok { background:#e9f7ee; border:1px solid #9ccdac; padding:10px 12px; border-radius:8px; margin:10px 0; font-size:.92rem; }
+  ol, ul { margin:6px 0 6px 20px; padding:0; }
+  li { margin:4px 0; }
+  code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size:.9em; }
+  .policy { background:#f6f6f6; border:1px solid var(--line); border-radius:8px; padding:10px; overflow-x:auto; font-size:.78rem; white-space:pre; }
+  label { display:block; margin:12px 0 4px; font-weight:600; font-size:.95rem; }
+  input, select { width:100%; padding:11px 12px; font-size:1rem; border:1px solid #b9b9b9; border-radius:8px; background:#fff; }
+  input[type=password] { letter-spacing:.5px; }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:0 12px; }
+  @media (max-width: 620px) { .row { grid-template-columns:1fr; } }
+  .actions { display:flex; gap:10px; flex-wrap:wrap; margin:16px 0 8px; }
+  button { font-size:1rem; padding:12px 16px; border-radius:8px; border:0; background:var(--accent); color:#fff; font-weight:600; }
+  button.secondary { background:#333; }
+  button:disabled { background:#888; }
+  #status { margin:10px 0; font-size:.95rem; }
+  #out { width:100%; height:150px; margin-top:10px; font-family: ui-monospace, monospace; font-size:.75rem; display:none; }
+  .help { margin:6px 0 0; color:var(--muted); font-size:.85rem; }
+  @media print {
+    header { background:#fff; color:#000; border-bottom:2px solid #000; }
+    button, .actions, #out { display:none !important; }
+    section { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Entregar datos de El Menú</h1>
+  <p>Formulario para el tío: completá solo lo que puedas y mandá el archivo cifrado. No se envía nada por internet.</p>
+</header>
+<main>
+  <div class="warn">
+    <b>Antes de empezar:</b> este formulario no pide tu contraseña de Facebook ni la de AWS. Solo pedimos los datos de la app
+    (ID del número, token, secreto, etc.). La contraseña de la cuenta no se ingresa acá.
+    <br><b>La clave de cifrado:</b> te la va a dar quien te coordinate. No la mandes en el mismo chat que el archivo
+    cifrado; mejor por teléfono o por otra app.
+  </div>
+
+  <div class="ok">
+    <b>Qué pasa después:</b> presioná “Generar archivo cifrado”, bajá el archivo <b>handoff-el-menu.enc</b> y mandalo por
+    WhatsApp o correo a quien coordina. Luego él lo abre en este mismo equipo y lo guarda como <b>handoff.json</b> con permisos restringidos.
+  </div>
+
+  <section>
+    <h2>1. AWS S3 (respaldo automático)</h2>
+    <p class="lead">Objetivo: crear un almacenamiento privado donde El Menú guarda las copias de seguridad.</p>
+    <ol>
+      <li>Entrá a <span class="mono">https://console.aws.amazon.com/</span> con la cuenta de AWS del negocio. Si no tiene cuenta, hay que crearla (pide datos y tarjeta).</li>
+      <li>En el buscador superior escribí <b>S3</b> y abrí <b>S3</b>. Después <b>Create bucket</b> (crear cubeta).</li>
+      <li>
+        Nombre: escribí uno sin espacios y con minúsculas, números, guiones o puntos. Por ejemplo: <span class="mono">el-menu-backup-20261212</span>.
+        El nombre tiene que ser nuevo para todo el mundo. Región: <b>us-east-1</b>.
+        Dejar marcado <b>Block all public access</b> (bloquea todo acceso público). No marcar “static website”.
+      </li>
+      <li>En <b>IAM</b> (buscador de arriba) abrí <b>Users</b> y <b>Create user</b>. Nombre: <span class="mono">el-menu-backup</span>.
+        Marcar <b>Provide user access to the AWS Management Console</b> <b>desmarcado</b> (este usuario es solo para programas).
+        Siguiente, crear.</li>
+      <li>No agregues políticas listas. Abrí <b>Create policy</b> (crear política) en la pestaña de políticas, elegí <b>JSON</b> y pegá el texto del recuadro, cambiando <span class="mono">REEMPLAZAR-BUCKET</span> por el nombre real de la cubeta. Luego <b>Next</b>, nombre <span class="mono">el-menu-s3-backup</span> y crearlo.</li>
+      <li>Volvé al usuario <span class="mono">el-menu-backup</span>, pestaña <b>Add permissions</b> / <b>Attach policies</b>, seleccioná la política <span class="mono">el-menu-s3-backup</span> y guardá.</li>
+      <li>En el usuario, abrí <b>Create access key</b>. Elegí <b>Application running outside AWS</b> (programa fuera de AWS). Copiá el <b>Access key ID</b> y el <b>Secret access key</b>. El secreto solo se muestra una vez: si lo perdés, hay que crear una clave nueva.</li>
+    </ol>
+
+    <div class="policy" id="aws-policy">{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": ["s3:PutObject", "s3:GetObject", "s3:AbortMultipartUpload", "s3:ListMultipartUploadParts"],
+      "Resource": ["arn:aws:s3:::REEMPLAZAR-BUCKET/el-menu/produccion/*", "arn:aws:s3:::REEMPLAZAR-BUCKET/el-menu/staging/*"]
+    },
+    {
+      "Effect": "Allow",
+      "Action": ["s3:ListBucket"],
+      "Resource": ["arn:aws:s3:::REEMPLAZAR-BUCKET"]
+    }
+  ]
+}</div>
+    <p class="help">Copiar el texto: botón copiar del navegador o seleccioná y copiá. Cambiá solo <span class="mono">REEMPLAZAR-BUCKET</span> por el nombre de la cubeta (en las dos apariciones).</p>
+
+    <label for="bucket">Nombre de la cubeta (bucket)</label>
+    <input id="bucket" type="text" placeholder="ej. el-menu-backup-20261212" autocomplete="off" spellcheck="false">
+
+    <div class="row">
+      <div>
+        <label for="region">Región</label>
+        <input id="region" type="text" value="us-east-1" autocomplete="off" spellcheck="false">
+      </div>
+      <div>
+        <label for="aws-key-id">Access key ID</label>
+        <input id="aws-key-id" type="text" placeholder="AKIA..." autocomplete="off" spellcheck="false">
+      </div>
+    </div>
+
+    <label for="aws-secret">Secret access key</label>
+    <input id="aws-secret" type="password" placeholder="Secreto de la clave de acceso" autocomplete="new-password" spellcheck="false">
+  </section>
+
+  <section>
+    <h2>2. Meta / WhatsApp Business (avisos a clientes)</h2>
+    <p class="lead">Objetivo: conectar el número +56 9 549 523 95 para que El Menú pueda avisar pedidos.</p>
+    <ol>
+      <li>Entrá a <span class="mono">https://business.facebook.com/</span> con la cuenta de Facebook que controla el número del negocio. Si te pide código, lo recibes por SMS o llamada al número.</li>
+      <li>Abri <b>WhatsApp Manager</b> (<span class="mono">business.facebook.com/wa/manage/</span>). Agregá o verificá el número <b>+56 9 549 523 95</b>. Si el número está en WhatsApp normal, puede pedir pasarlo a WhatsApp Business; avisá si aparece algo raro.</li>
+      <li>Creá una app con el producto <b>WhatsApp</b> (Business Settings > Apps > Create app, tipo Business). Después abrí la app y llegá a la configuración de WhatsApp.</li>
+      <li>En la configuración de WhatsApp anotá:
+        <ul>
+          <li><b>Phone Number ID</b>: un número largo (no el teléfono).</li>
+          <li><b>API version</b>: la versión que muestre el desplegable (por ejemplo <span class="mono">v23.0</span>).</li>
+          <li><b>App Secret</b>: aparece en la app > Configuración > Básico (App settings > Basic).</li>
+        </ul>
+      </li>
+      <li>Creá un <b>usuario de sistema</b>: Business Settings > Usuarios > Usuarios de sistema > Add. Asignale la app y la cuenta de WhatsApp. Generá un token y copialo. Si te pide permisos, elegí los de WhatsApp (mensajería y administración). El token es largo y empieza con <span class="mono">EAA...</span>.</li>
+      <li>Creá una plantilla de mensaje: WhatsApp Manager > Plantillas / Message templates > Create template.
+        Nombre sugerido: <span class="mono">el_menu_pedido</span>. Tipo: <b>Utility</b>. Idioma: <b>Español (Chile)</b>.
+        Cuerpo:
+        <div class="policy">Hola {{1}}, recibimos tu pedido {{2}}. Productos: {{3}}. Total pagado: {{4}}. Responde aquí para coordinar la entrega.</div>
+        Enviá a aprobación. La primera vez puede tardar; si queda pendiente, igual anotá el nombre y el idioma.</li>
+      <li>Webhook: en la app, WhatsApp > Configuration > Webhook. Callback URL:
+        <span class="mono">https://el-menu.onrender.com/webhooks/whatsapp</span>
+        Verify token: el que te pasa quien coordina (debe ser el mismo). Suscribite el campo <b>messages</b>. Guardá.</li>
+    </ol>
+
+    <label for="phone-id">Phone Number ID</label>
+    <input id="phone-id" type="text" placeholder="Número largo del número de WhatsApp" autocomplete="off" inputmode="numeric" spellcheck="false">
+
+    <div class="row">
+      <div>
+        <label for="api-version">Versión de API</label>
+        <input id="api-version" type="text" value="v23.0" autocomplete="off" spellcheck="false">
+      </div>
+      <div>
+        <label for="template-lang">Idioma de la plantilla</label>
+        <select id="template-lang">
+          <option value="es_CL" selected>Español (Chile) — es_CL</option>
+          <option value="es_419">Español (Latinoamérica) — es_419</option>
+          <option value="es_ES">Español (España) — es_ES</option>
+        </select>
+      </div>
+    </div>
+
+    <label for="template-name">Nombre exacto de la plantilla</label>
+    <input id="template-name" type="text" placeholder="ej. el_menu_pedido" autocomplete="off" spellcheck="false">
+
+    <label for="meta-token">Token del usuario de sistema</label>
+    <input id="meta-token" type="password" placeholder="Token EAA..." autocomplete="new-password" spellcheck="false">
+
+    <label for="app-secret">App Secret</label>
+    <input id="app-secret" type="password" placeholder="App Secret" autocomplete="new-password" spellcheck="false">
+
+    <label for="verify-token">Token de verificación del webhook</label>
+    <input id="verify-token" type="text" placeholder="Token que te pasa quien coordina" autocomplete="off" spellcheck="false">
+  </section>
+
+  <section>
+    <h2>Clave de cifrado y archivo</h2>
+    <p class="lead">La clave la pone quien te coordinate. Tiene que tener 12 caracteres o más. Si la perdés, el archivo no se puede abrir.</p>
+    <label for="passphrase">Clave de handoff</label>
+    <input id="passphrase" type="password" placeholder="Mínimo 12 caracteres" autocomplete="new-password" spellcheck="false">
+    <div class="actions">
+      <button id="generate" type="button">Generar clave aleatoria</button>
+      <button id="build" class="secondary" type="button">Validar y generar archivo cifrado</button>
+    </div>
+    <div id="status" role="status" aria-live="polite"></div>
+    <div class="actions">
+      <button id="download" type="button" style="display:none">Descargar handoff-el-menu.enc</button>
+    </div>
+    <textarea id="out" readonly placeholder="Si la descarga no funciona, acá aparece el contenido para copiarlo."></textarea>
+    <p class="help">El archivo es un JSON cifrado. No lo mandes sin la clave. Si mandás el archivo y la clave por el mismo chat, cualquiera que tenga el chat puede leer los datos.</p>
+  </section>
+
+  <section>
+    <h2>Antes de mandar</h2>
+    <ul>
+      <li>Revisá que el nombre de la cubeta y el nombre de la plantilla estén escritos igual que en AWS/Meta.</li>
+      <li>No incluyas capturas de pantalla con tu contraseña ni códigos MFA.</li>
+      <li>Si algo falló, anotá el mensaje de error y mandá solo eso (sin datos sensibles).</li>
+      <li>Mandá el archivo <b>handoff-el-menu.enc</b> por WhatsApp o correo. Después contá la clave por teléfono.</li>
+    </ul>
+  </section>
+</main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
+const unb64 = (str) => Uint8Array.from(atob(str), c => c.charCodeAt(0));
+
+async function deriveKey(passphrase, salt, iterations) {
+  const base = await crypto.subtle.importKey(
+    "raw", new TextEncoder().encode(passphrase), "PBKDF2", false, ["deriveKey"]
+  );
+  return crypto.subtle.deriveKey(
+    { name: "PBKDF2", salt: salt, iterations: iterations || 200000, hash: "SHA-256" },
+    base,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"]
+  );
+}
+
+async function handoffEncrypt(payload, passphrase) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await deriveKey(passphrase, salt, 200000);
+  const ct = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv: iv },
+    key,
+    new TextEncoder().encode(JSON.stringify(payload))
+  );
+  return JSON.stringify({
+    version: 1,
+    algorithm: "PBKDF2-SHA256-AES-256-GCM",
+    iterations: 200000,
+    salt: b64(salt),
+    iv: b64(iv),
+    ciphertext: b64(ct)
+  });
+}
+
+async function handoffDecrypt(text, passphrase) {
+  const data = JSON.parse(text);
+  if (data.version !== 1) throw new Error("Versión de archivo no soportada");
+  const key = await deriveKey(passphrase, unb64(data.salt), data.iterations || 200000);
+  const plain = await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: unb64(data.iv) },
+    key,
+    unb64(data.ciphertext)
+  );
+  return JSON.parse(new TextDecoder().decode(plain));
+}
+
+window.__handoffEncrypt = handoffEncrypt;
+window.__handoffDecrypt = handoffDecrypt;
+
+function setStatus(msg, isError) {
+  const el = $("status");
+  el.textContent = msg;
+  el.style.color = isError ? "#a11" : "#0b6b3a";
+}
+
+function validate() {
+  const errors = [];
+  const bucket = $("bucket").value.trim();
+  const region = $("region").value.trim();
+  const keyId = $("aws-key-id").value.trim();
+  const secret = $("aws-secret").value;
+  const phoneId = $("phone-id").value.trim();
+  const apiVersion = $("api-version").value.trim();
+  const token = $("meta-token").value;
+  const appSecret = $("app-secret").value;
+  const templateName = $("template-name").value.trim();
+  const verifyToken = $("verify-token").value.trim();
+
+  if (bucket && !/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(bucket)) errors.push("Nombre de cubeta: minúsculas, números, guiones o puntos. Empezar y terminar alfanumérico, entre 3 y 63 caracteres.");
+  if (bucket && /^xn--/.test(bucket)) errors.push("Nombre de cubeta no puede empezar con xn--.");
+  if (bucket && (!keyId || !secret)) errors.push("Completá el Access key ID y el Secret de AWS, o dejá el bloque AWS vacío.");
+  if (region && !/^[a-z]{2}-[a-z0-9]+-\d$/.test(region)) errors.push("Región inválida (ejemplo: us-east-1).");
+  if (keyId && !/^[A-Z0-9]{20}$/.test(keyId)) errors.push("Access key ID debe tener 20 caracteres mayúsculos/números (ejemplo: AKIA...); no es el secreto.");
+  if (secret && secret.length < 40) errors.push("Secret access key parece corto (debería tener 40 caracteres).");
+  if (phoneId && !/^\d{10,20}$/.test(phoneId)) errors.push("Phone Number ID debe ser un número de 10 a 20 dígitos.");
+  if (apiVersion && !/^v\d+\.\d+$/.test(apiVersion)) errors.push("Versión de API con el formato v23.0.");
+  if (token && token.length < 50) errors.push("Token del usuario de sistema parece corto (debe empezar con EAA y tener muchos caracteres).");
+  if (appSecret && appSecret.length < 16) errors.push("App Secret parece corto.");
+  if (templateName && !/^[A-Za-z0-9_]{1,100}$/.test(templateName)) errors.push("Nombre de plantilla: letras, números y guion bajo, sin espacios.");
+  if (verifyToken && verifyToken.length < 32) errors.push("Token de verificación parece corto (debe tener al menos 32 caracteres).");
+  if (phoneId && (!token || !appSecret || !templateName)) errors.push("Completá Phone Number ID, token, App Secret y nombre de plantilla de Meta, o dejá el bloque Meta vacío.");
+  if (!bucket && !keyId && !secret && !phoneId && !token && !appSecret && !templateName && !verifyToken) {
+    errors.push("Completá al menos un bloque (AWS o Meta).");
+  }
+  return errors;
+}
+
+function collect() {
+  return {
+    s3: {
+      bucket: $("bucket").value.trim(),
+      region: $("region").value.trim() || "us-east-1",
+      access_key_id: $("aws-key-id").value.trim(),
+      secret_access_key: $("aws-secret").value,
+      prefix: "el-menu/produccion",
+      prefix_staging: "el-menu/staging"
+    },
+    meta: {
+      phone_number_id: $("phone-id").value.trim(),
+      access_token: $("meta-token").value,
+      api_version: $("api-version").value.trim() || "v23.0",
+      app_secret: $("app-secret").value,
+      template_name: $("template-name").value.trim(),
+      template_language: $("template-lang").value,
+      verify_token: $("verify-token").value.trim()
+    }
+  };
+}
+
+async function build() {
+  const errors = validate();
+  if (errors.length) {
+    setStatus(errors.join(" "), true);
+    $("download").style.display = "none";
+    $("out").style.display = "none";
+    return;
+  }
+  const passphrase = $("passphrase").value;
+  if (passphrase.length < 12) {
+    setStatus("La clave de handoff debe tener al menos 12 caracteres.", true);
+    return;
+  }
+  setStatus("Cifrando...", false);
+  try {
+    const payload = collect();
+    const enc = await handoffEncrypt(payload, passphrase);
+    $("out").value = enc;
+    $("out").style.display = "block";
+    $("download").style.display = "inline-block";
+    $("download").dataset.enc = enc;
+    setStatus("Listo. Bajá el archivo y mandalo junto con la clave por un canal aparte.", false);
+  } catch (e) {
+    setStatus("No se pudo cifrar: " + e.message, true);
+  }
+}
+
+$("generate").addEventListener("click", () => {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+  const bytes = new Uint8Array(24);
+  crypto.getRandomValues(bytes);
+  $("passphrase").value = Array.from(bytes, b => alphabet[b % alphabet.length]).join("");
+  setStatus("Clave generada (24 caracteres). Contala por otro canal; no la mandes en el mismo chat del archivo.", false);
+});
+
+$("build").addEventListener("click", build);
+
+$("download").addEventListener("click", () => {
+  const enc = $("download").dataset.enc;
+  if (!enc) return;
+  const blob = new Blob([enc], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "handoff-el-menu.enc";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+});
+
+$("bucket").addEventListener("input", () => {
+  const b = $("bucket").value.trim();
+  if (b) {
+    const policy = $("aws-policy");
+    policy.textContent = policy.textContent.replace(/REEMPLAZAR-BUCKET/g, b);
+  }
+});
+</script>
+</body>
+</html>
